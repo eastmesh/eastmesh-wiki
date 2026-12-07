@@ -71,7 +71,7 @@ As of December 2026 the app's Australian suggestions include:
 
 These are suggestions and can change; always confirm with your local mesh.
 
-For an existing local mesh, its chosen profile takes precedence over a generic regional suggestion. Match that profile exactly and confirm it with other participants before changing an infrastructure node. The Victoria onboarding example, `916.575 MHz`, `62.5 kHz`, `SF7`, `CR 4/8`, is one local configuration example, not a universal Australian default.
+For an existing local mesh, its chosen profile takes precedence over a generic regional suggestion. Match that profile exactly and confirm it with other participants before changing an infrastructure node. The Victoria onboarding example, `916.575 MHz`, `62.5 kHz`, `SF7`, `CR 4/7`, matches the app's "Australia (Narrow)" preset; it is one local configuration example, not a universal Australian default.
 
 ### 62.5 kHz Bandwidth and LoRaWAN Incompatibility
 

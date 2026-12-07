@@ -22,6 +22,7 @@ Track major changes to the wiki content and structure.
 - Node roles and firmware: updated contact/queue/channel limits as board-dependent, client repeat on companions, room server ACL size (32), sensor behaviour, KISS modem scope, WiFi TCP port (5000), `MAX_FRAME_SIZE` (176), and current CLI stats commands.
 - Companion protocol: added commands 61–66 and newer response/push codes, corrected stats frame layouts and QR code URI formats, removed the outdated `CMD_DEVICE_QEURY` note.
 - General pages: replaced deprecated `set af` advice with `set dutycycle`, reworded transmit power and RF exposure guidance, fixed getting-started numbering/typos and flasher link, aligned build guide battery advice with the Power page.
+- Updated the Victorian radio profile example to CR 4/7, matching the app's "Australia (Narrow)" preset.
 
 ---
 

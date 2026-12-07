@@ -30,7 +30,7 @@ This guide gives you the fastest reliable path to joining a local MeshCore mesh.
 
 1. **Flash firmware** — Download and flash the appropriate MeshCore firmware for your device and role (companion or repeater). Use the official [MeshCore web flasher](https://meshcore.io/flasher) or build with PlatformIO.
 
-2. **Set your radio profile** — In the companion app (or the USB serial CLI for repeaters), set the frequency profile your local mesh uses (e.g., 916.575 MHz, BW 62.5 kHz, SF7, CR 4/8 for Vic). All nodes on the mesh must use the same profile.
+2. **Set your radio profile** — In the companion app (or the USB serial CLI for repeaters), set the frequency profile your local mesh uses (e.g., 916.575 MHz, BW 62.5 kHz, SF7, CR 4/7 for Vic — the "Australia (Narrow)" preset in the app; when entering it by CLI, CR is given as `7`, e.g. `set radio 916.575,62.5,7,7`). All nodes on the mesh must use the same profile.
 
 3. **Set your node name** — Pick a recognisable name so others know who you are.
 
