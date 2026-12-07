@@ -2,7 +2,7 @@
 title: encryption
 description: MeshCore cryptographic stack — Ed25519 identities, ECDH key exchange, AES-128-ECB, and HMAC-SHA256
 published: true
-date: 2026-02-19T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: meshcore, security, encryption, technical
 ---
 
@@ -31,27 +31,25 @@ Every node generates a unique **Ed25519 keypair** at first boot using hardware R
 | Component | Size | Description |
 |-----------|------|-------------|
 | Public key | 32 bytes | Node's identity; shared freely in advertisements |
-| Private key | 64 bytes | Seed (32 bytes) + public key (32 bytes); never leaves the device |
+| Private key | 64 bytes | Expanded Ed25519 private key; stays on the device unless you export it (the companion app can export/import it for backup) |
 | Signature | 64 bytes | Signs advertisement data |
 
-**Node identifier** in the routing layer is the **first byte** of the public key (`PATH_HASH_SIZE = 1`). This is a short address used in path fields — not a cryptographic identifier.
+**Node identifier** in the routing layer is a short prefix of the public key: the first byte by default, or the first 2–3 bytes when a multi-byte path hash mode is in use (see [Packet Structure](./packet-structure)). Source and destination hashes in encrypted payloads are still 1 byte. These are short addresses — not cryptographic identifiers — so collisions between nodes are expected.
 
 ### Advertisement Signing
 
 ADVERT packets are signed but **not encrypted**. Any node can read an advertisement, but can verify the signature to confirm the originating node's identity:
 
 ```
-signed_data = public_key (32 bytes) || timestamp (4 bytes)
+signed_data = public_key (32 bytes) || timestamp (4 bytes) || appdata
 signature   = Ed25519.sign(signed_data, private_key)
 ```
 
-Verification uses `identity.verify(public_key, signed_data, signature)`.
+Because the appdata (node type, name, location) is covered by the signature, a relaying node cannot alter a node's advertised name or position without invalidating the advert.
 
 ### Key Storage
 
-Keys are stored at `/_main.id` (or equivalent per-platform path):
-- Private key: 64 bytes (seed + pubkey)
-- Public key: 32 bytes
+Keys are stored at `/_main.id` (or equivalent per-platform path), holding the private and public key.
 
 The `IdentityStore` class handles read/write across SPIFFS, InternalFS, and LittleFS.
 
@@ -163,20 +161,19 @@ What group encryption does **not** provide:
 
 ---
 
-## Anonymous Requests — Ephemeral ECDH
+## Requests From Non-Contacts — ANON_REQ
 
-Room server login uses `PAYLOAD_TYPE_ANON_REQ` with an **ephemeral keypair**:
+Logins to room servers, repeaters, and sensors use `PAYLOAD_TYPE_ANON_REQ`. The name means the sender does not need to already be in the receiver's contact list — it is **not** an anonymity feature:
 
 ```
-1. Client generates a one-time Ed25519/X25519 keypair
-2. Client computes ECDH(ephemeral_privkey, server_pubkey) → session_secret
-3. Client encrypts credentials with session_secret (AES-128-ECB + MAC)
-4. Packet contains ephemeral_pubkey (32 bytes) + ciphertext
-5. Server computes ECDH(server_privkey, ephemeral_pubkey) → session_secret
-6. Server decrypts and authenticates
+1. Client computes ECDH(client_privkey, server_pubkey) → shared secret
+2. Client encrypts the request (timestamp, password, …) with that secret (AES-128-ECB + MAC)
+3. Packet contains dest_hash + the client's own public key (32 bytes, in the clear) + ciphertext
+4. Server computes ECDH(server_privkey, client_pubkey) → same shared secret
+5. Server decrypts, checks the password, and can add the client to its access list
 ```
 
-Since the ephemeral key is one-time, login requests cannot be linked to a persistent identity even by a passive network observer.
+The client's normal public key is visible in the packet, so a passive observer can see which identity is logging in to which server. The password itself is encrypted.
 
 ---
 
@@ -190,7 +187,7 @@ Since the ephemeral key is one-time, login requests cannot be linked to a persis
 | Key compromise | Contact-level ECDH secrets are independent | Key rotation requires manual re-pairing |
 | Replay attacks | Timestamp + attempt# in payload | Clock skew window may be exploitable |
 | Group message attribution | Channel secret required | Members can forge from each other's hash |
-| Room server identity linkage | Ephemeral ECDH for login | |
+| Login password exposure | ECDH-encrypted ANON_REQ | Client public key is sent in the clear, so logins are linkable to the client's identity |
 | Physical key extraction | Keys on internal filesystem | No secure enclave on most MCUs |
 
 ---

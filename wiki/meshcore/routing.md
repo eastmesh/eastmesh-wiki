@@ -2,13 +2,15 @@
 title: routing
 description: MeshCore packet routing algorithm — hybrid flood and path-cached direct routing
 published: true
-date: 2026-02-19T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: meshcore, technical, routing, protocol
 ---
 
 # Routing Algorithm
 
 MeshCore uses a hybrid routing scheme that combines initial flood discovery with path-cached direct routing for all subsequent messages. This design dramatically reduces airtime compared to pure flooding while maintaining resilience and self-healing capability.
+
+Defaults and command names on this page were checked against MeshCore firmware **v1.19.0** (December 2026).
 
 ---
 
@@ -35,11 +37,12 @@ The sender transmits the message with route type `ROUTE_TYPE_FLOOD`. The path fi
 At each intermediate repeater:
 1. Node receives the flood packet
 2. Node checks its duplicate suppression table — if seen before, drop it
-3. Node checks `path_len < flood_max` (configurable per-repeater hop limit)
-4. If eligible, node **appends its own 1-byte node hash** to the path field
-5. Node schedules retransmission (with delay — see Flood Delay below)
+3. Node checks the hop count against its hop limit (`flood.max`, or `flood.max.unscoped` / `flood.max.advert` for those packet kinds)
+4. Node runs loop detection (`loop.detect`, default `minimal`): if its own hash already appears too many times in the path, the packet is dropped
+5. If eligible, node **appends its own node hash** (1, 2, or 3 bytes, matching the packet's hash size) to the path field
+6. Node schedules retransmission (with a random delay — see Retransmission Timing below)
 
-When the destination receives the packet, the path field contains an ordered sequence of every intermediate hop's 1-byte identifier.
+When the destination receives the packet, the path field contains an ordered sequence of every intermediate hop's node hash.
 
 **Example** (3-hop path):
 ```
@@ -71,11 +74,11 @@ This path is now cached for all future messages to that contact.
 All subsequent messages use route type `ROUTE_TYPE_DIRECT` with the stored path pre-populated in the path field.
 
 At each hop along the path:
-1. Forwarding node checks: does `path[0]` match my 1-byte node hash?
-2. **Yes**: strip the first byte from path (shift remaining left), retransmit immediately (priority 0)
+1. Forwarding node checks: does the first hash in the path match my node hash?
+2. **Yes**: remove that hash from the path and retransmit after a short random delay (high priority)
 3. **No**: ignore the packet entirely
 
-When `path_length == 0` after stripping, the packet has reached its destination.
+When the hop count reaches 0 after stripping, the packet has reached its destination.
 
 This results in:
 - No redundant retransmissions from nodes not on the path
@@ -88,7 +91,7 @@ This results in:
 
 ## Path Failure and Reset
 
-If the sender does not receive an ACK after a configurable number of attempts, it calls `resetPathTo()`:
+If the sender does not receive an ACK after its retry attempts, the cached path is reset (in the companion app this is automatic, and you can also reset a contact's path manually):
 
 ```
 ContactInfo.out_path_len = -1   // forces next send to flood again
@@ -100,50 +103,55 @@ The next message triggers a new discovery flood, re-learning the current best pa
 
 ## Duplicate Suppression
 
-The `SimpleMeshTables` class prevents loops and redundant processing:
+The `SimpleMeshTables` class prevents loops and redundant processing using a single **seen-packet table** of 160 entries, each an 8-byte packet hash (ACKs are tracked in the same table).
 
-**Two separate tables:**
-
-| Table | Size | Entry | Purpose |
-|-------|------|-------|---------|
-| ACK table | 64 entries | `uint32_t` (4-byte ACK CRC) | Suppress duplicate ACKs |
-| Packet hash table | 128 entries | 8-byte hash | Suppress duplicate data packets |
-
-Both tables use **cyclic (ring buffer) replacement** — the oldest entry is overwritten when full. `hasSeen()` performs a linear scan. Separate counters track `_direct_dups` and `_flood_dups` for statistics.
+The table uses **cyclic (ring buffer) replacement** — the oldest entry is overwritten when full. `wasSeen()` performs a linear scan. Separate counters track `_direct_dups` and `_flood_dups` for statistics.
 
 When a node receives a packet it has already processed, it is silently dropped at this stage before any routing decision is made.
 
 ---
 
-## Flood Delay Formula
+## Retransmission Timing
 
-To avoid simultaneous retransmissions from multiple nodes hearing the same flood packet, retransmission is staggered based on link quality:
+To avoid simultaneous retransmissions from multiple nodes hearing the same packet, repeaters wait a **random delay** before retransmitting:
 
 ```
-delay = (10^(0.85 - score) - 1.0) × air_time
+t     = estimated_airtime(packet) × factor
+delay = random(0, 5 × t)
+factor: txdelay (flood, default 0.5) or direct.txdelay (direct, default 0.3)
 ```
 
-Where `score` ∈ [0, 1] is derived from the received SNR and packet length via `packetScoreInt()`. A stronger signal (better score) means a **shorter delay** — that node retransmits first, which is logical because closer/better-heard nodes make better relays.
+Adjust with `set txdelay <value>` and `set direct.txdelay <value>`.
 
-**Limits:**
-- Maximum delay: `MAX_RX_DELAY_MILLIS = 32000 ms`
-- Minimum delay: if computed < 50 ms, packet is processed immediately without queuing
+### Optional SNR-based receive delay
 
-**Practical effect**: Nodes that heard the packet well (short distance, good SNR) retransmit first. Nodes with marginal reception retransmit later, and may find the packet already forwarded by a better node — causing them to see the dup and cancel their own retransmission.
+Repeaters and room servers can also delay *processing* of received flood packets based on link quality, so nodes that heard a packet well act first:
+
+```
+delay = (rxdelay_base^(0.85 - score) - 1.0) × air_time
+```
+
+Where `score` is derived from the received SNR and packet length. This is **off by default** (`rxdelay` = 0) on current repeater firmware; enable it with `set rxdelay <base>` only if your local mesh has agreed to. Delays under 50 ms are ignored and the maximum is 32 s.
 
 ---
 
 ## Hop Limit
 
-Each repeater has a configurable `flood_max` value (default typically 4–8, max 64):
+Each repeater has configurable flood hop limits (range 0–64):
+
+| Setting | Applies to | Default |
+|---------|-----------|---------|
+| `flood.max` | Flood packets in general | 64 |
+| `flood.max.unscoped` | Floods with no region scope | 64 (tracks `flood.max` until set) |
+| `flood.max.advert` | Flooded adverts | 8 |
 
 ```
 CLI: set flood.max <0–64>
 ```
 
-A repeater drops any flood packet where `path_len >= flood_max`. This prevents unbounded propagation across a large network.
+A repeater stops forwarding a flood packet once its hop count reaches the limit. Many local meshes set a lower `flood.max` than the default to stop floods spreading across a large network; agree the value with neighbouring operators.
 
-For direct packets, the effective hop limit is the length of the stored path (max 64 bytes = 64 hops).
+For direct packets, the effective hop limit is the length of the stored path (at most 63 hops, and fewer with 2- or 3-byte hashes).
 
 ---
 
@@ -153,8 +161,8 @@ The `Dispatcher` uses a numeric priority queue (0 = highest priority):
 
 | Packet Type | Priority | Notes |
 |-------------|----------|-------|
-| Direct-routed messages | 0 | Immediate, pre-emptive |
-| Flood packets (close source) | Low number | Score-dependent, earlier = better link |
+| Direct-routed messages | 0 | Highest priority |
+| Flood packets | Higher number | Lower priority than direct traffic |
 | Trace packets | 5 | Diagnostic, low priority |
 
 ---
@@ -164,25 +172,23 @@ The `Dispatcher` uses a numeric priority queue (0 = highest priority):
 The firmware enforces an airtime budget to respect duty cycle limits:
 
 ```
-getAirtimeBudgetFactor() = 2.0
-effective_duty_cycle = 100 / (airtime_factor + 1) = 33.3%
+duty_cycle = 1 / (1 + airtime_factor)
+default airtime_factor = 1.0  →  50% duty cycle
 ```
 
-The radio must be silent for at least **2× the last transmission duration** before the next transmission. This is enforced by the `Dispatcher` before any queued transmission fires.
+The `Dispatcher` keeps a transmit-time budget that refills over a rolling window at the duty-cycle rate. If the budget runs low, queued transmissions wait until enough budget has accumulated.
 
-For regions with strict duty-cycle requirements, set the explicit percentage supported by current firmware (for example, `set dutycycle 10` for a 10% limit). `set af` is retained for compatibility but deprecated from firmware v1.15.0 onward.
+For regions with strict duty-cycle requirements, set the explicit percentage (for example, `set dutycycle 10` for a 10% limit; added in firmware v1.15.0). `set af` is retained for compatibility but deprecated from v1.15.0 onward.
 
 ---
 
 ## Channel Activity Detection (CAD)
 
-Before every transmission, the Dispatcher performs LoRa Channel Activity Detection:
+Hardware Channel Activity Detection before transmitting is **off by default** on repeaters; enable it with `set cad on`. Separately, an RSSI-based "interference threshold" (`set int.thresh`, default off) can make the node wait when the channel is busy. Related timers:
 
-- `CAD_FAIL_MAX_DURATION = 4000 ms` — if channel stays busy for 4 seconds, declare timeout error
-- `STARTRX_TIMEOUT = 8000 ms` — watchdog for radio stuck in TX state
-- `NOISE_FLOOR_CALIB_INTERVAL = 2000 ms` — RSSI sampling interval
-
-The noise floor baseline is calculated from 64 RSSI samples below threshold, clamped at −120 dBm minimum.
+- CAD fail max duration: 4000 ms — if the channel stays busy for 4 seconds, a CAD timeout error is flagged
+- Stuck-radio watchdog: 8000 ms — flags an error if the radio has not returned to receive mode
+- `NOISE_FLOOR_CALIB_INTERVAL = 2000 ms` — noise floor sampling interval
 
 ---
 
@@ -195,11 +201,11 @@ NeighbourInfo {
     mesh::Identity id
     uint32_t advert_timestamp
     uint32_t heard_timestamp
-    int8_t snr               // stored as SNR × 4, divide by 4 for dBm
+    int8_t snr               // stored as SNR × 4, divide by 4 for dB
 }
 ```
 
-Up to `MAX_NEIGHBOURS` entries (typically 50). Only populated from zero-hop ADVERT packets from other repeaters. Used for local mesh topology awareness and path selection heuristics.
+Up to `MAX_NEIGHBOURS` entries (50 on most builds, 8 on some memory-constrained boards). Only populated from zero-hop ADVERT packets from other repeaters. Used for local mesh topology awareness and path selection heuristics.
 
 ---
 
@@ -214,12 +220,9 @@ Repeaters apply rate limiting to protect against abuse:
 
 ## Transport Codes and Region Scoping
 
-`ROUTE_TYPE_TRANSPORT_FLOOD` packets include a 4-byte region code. Repeaters check this against their regional configuration. Flags:
+`ROUTE_TYPE_TRANSPORT_FLOOD` packets carry 4 bytes of transport codes; the first 16-bit code is calculated from the region scope. Repeaters check it against their region map and forward only scopes that are defined and flood-allowed (`region allowf` / `region denyf`). Packets with no transport code are "unscoped" and are controlled by the `*` entry and `flood.max.unscoped`.
 
-- `REGION_DENY_FLOOD`: repeater will not forward flood packets tagged with this region
-- `REGION_DENY_DIRECT`: repeater will not forward direct packets tagged with this region
-
-This enables geographic/administrative boundaries within a larger network — for example, separating state-level mesh regions while allowing selective cross-region forwarding for gateway-type nodes.
+This enables administrative boundaries within a larger network — for example, separating state-level mesh regions. See [Repeater Regions & Unscoped Messages](./repeater-regions) for configuration.
 
 ---
 

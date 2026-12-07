@@ -2,7 +2,7 @@
 title: faq
 description: Common questions about MeshCore deployments, operations, and troubleshooting
 published: true
-date: 2026-11-24T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: faq, troubleshooting, getting-started
 ---
 
@@ -49,7 +49,7 @@ Most failures are basic setup mismatches. Check these in order:
 1. **Channel name and key must match exactly** — a single character difference means no messages are decryptable
 2. **Region/frequency profile must match** — a 1 MHz offset or different bandwidth will prevent all packet decoding
 3. **Spreading factor must match** — SF9 and SF7 are incompatible
-4. **Firmware version must be compatible** — very old firmware may not decode packets from current versions
+4. **Firmware version must be compatible** — firmware v1.12.0 and older cannot handle packets using 2- or 3-byte path hashes, and very old firmware may not decode other current features; keep nodes reasonably up to date
 5. **Antenna must be connected** — a disconnected antenna does not prevent transmission, but it cripples receive sensitivity
 6. **Placement matters** — indoors on a ground floor is the worst possible position; try outdoors or elevated
 
@@ -58,7 +58,7 @@ Most failures are basic setup mismatches. Check these in order:
 Range is mainly an RF and placement problem, not a transmit power problem:
 - **Antenna quality and mounting height** — 3 dBi at 10 m height beats 9 dBi at ground level
 - **Feedline quality and connector integrity** — 10 m of RG-58 costs 3–4 dB; a corroded SMA can cost more
-- **Obstruction and local RF noise** — buildings and trees absorb signal; check the noise floor via `stats`
+- **Obstruction and local RF noise** — buildings and trees absorb signal; check the noise floor via `stats-radio` on a repeater or the radio stats in the app
 - **Repeater placement** — a well-placed elevated repeater provides more benefit than anything else in the network
 
 See: [Antenna & RF Basics](./radio/overview)
@@ -67,7 +67,7 @@ See: [Antenna & RF Basics](./radio/overview)
 
 1. Confirm the node has been on air long enough to receive advertisements from other nodes
 2. Check that the channel key is correctly configured — without the matching key, messages cannot be decrypted
-3. Confirm the device time is correct: `CMD_SET_DEVICE_TIME` sync on app connect; old timestamps can affect message processing
+3. Confirm the device time is correct — the app normally syncs the device clock when it connects; a badly wrong clock can affect message processing
 
 ### My node sends messages but never receives an ACK
 
@@ -79,7 +79,7 @@ Possible causes:
 
 ### BLE won't connect / wrong PIN
 
-Default BLE PIN is `123456`. On devices with a display, the PIN is randomised per session and shown on screen. If you cannot connect, try a factory reset: `CMD_FACTORY_RESET` (warning: this erases all keys, contacts, and channels).
+Default BLE PIN is `123456`. On devices with a display, the PIN is randomised per session and shown on screen (unless a custom PIN has been set). If pairing keeps failing, remove the device from your phone's Bluetooth settings and pair again. As a last resort, factory reset the device from the app or flasher (warning: this erases all keys, contacts, and channels).
 
 ---
 
@@ -122,7 +122,7 @@ Well-structured reports with this information get resolved much faster than "it 
 
 Check in this order:
 1. Battery voltage under load — a weak battery can dip below MCU minimum voltage during transmit
-2. `err_flags` value from `stats` — specific bits indicate the failure type (stuck radio, CAD timeout, queue overflow)
+2. Error flags from `stats-core` — specific bits indicate the failure type (queue full, CAD timeout, stuck radio)
 3. Recent firmware update — test the previous version if reboots started after an update
 4. Brownout on mains power — a quality USB power adapter matters; cheap ones cause noise and undervoltage events
 
@@ -132,8 +132,8 @@ Check in this order:
 
 ### What is the difference between a Companion and a Repeater?
 
-- **Companion**: endpoint device for sending/receiving messages. Does not forward packets from other nodes. Connects to the mobile app via BLE.
-- **Repeater**: infrastructure node that forwards packets and extends coverage. No app interface — managed via USB serial CLI.
+- **Companion**: endpoint device for sending/receiving messages. Does not forward packets from other nodes (apart from an optional client-repeat mode limited to a few off-grid frequencies). Connects to the mobile app via BLE, USB, or WiFi.
+- **Repeater**: infrastructure node that forwards packets and extends coverage. No companion-app connection of its own — managed via USB serial CLI, or remotely by logging in to it from the MeshCore app.
 
 See: [Node Roles](./meshcore/node-roles)
 
@@ -147,8 +147,8 @@ No. MeshCore uses LoRa radio modulation but does not use the LoRaWAN protocol, n
 
 ### What is the maximum range?
 
-Range depends heavily on antenna placement, terrain, and spreading factor. Under good conditions (elevated antennas, SF9, flat terrain):
+Range depends heavily on antenna placement, terrain, and spreading factor. Under good conditions (elevated antennas, clear line of sight):
 - Node-to-node direct: 5–30 km
-- With intermediate repeaters: effectively unlimited across a network
+- With intermediate repeaters: much further, limited by repeater coverage, hop limits (`flood.max`, up to 63 hops), and any region scoping
 
 Range claims without specifying these conditions are not useful. See: [Antenna & RF Basics](./radio/overview)

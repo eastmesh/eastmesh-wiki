@@ -2,7 +2,7 @@
 title: recommended
 description: Recommended hardware for MeshCore companion nodes and fixed installations
 published: true
-date: 2026-02-21T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: hardware, companion, repeater
 ---
 
@@ -28,7 +28,7 @@ A good device in the wrong role usually performs worse than a modest device depl
 
 ## Companion devices (portable / personal)
 
-### WisMesh RAKTAG / Seeed T1000-E
+### RAK WisMesh Tag / Seeed SenseCAP T1000-E
 - **Pros:** compact, integrated battery, genuinely pocketable
 - **Cons:** limited external antenna flexibility
 - **Best use:** daily-carry companion with minimal setup friction

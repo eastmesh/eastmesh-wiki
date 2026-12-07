@@ -2,13 +2,15 @@
 title: companion-protocol
 description: MeshCore companion radio protocol — BLE/USB/TCP communication between app and device
 published: true
-date: 2026-02-19T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: meshcore, protocol, ble, serial, technical
 ---
 
 # Companion Radio Protocol
 
 The companion radio protocol defines how the mobile/desktop app communicates with a companion radio device over BLE, USB serial, or WiFi TCP.
+
+This page is a summary checked against firmware **v1.19.0** (companion protocol version 14). For byte-level frame layouts, use the upstream [companion protocol](https://github.com/meshcore-dev/MeshCore/blob/main/docs/companion_protocol.md) and [stats frame](https://github.com/meshcore-dev/MeshCore/blob/main/docs/stats_binary_frames.md) documents.
 
 ---
 
@@ -18,8 +20,7 @@ The companion radio protocol defines how the mobile/desktop app communicates wit
 |-----------|---------|----------|
 | BLE (Nordic UART Service) | GATT-based, wireless | Primary mobile interface |
 | USB Serial | 115200 baud 8N1, framed | Desktop/development |
-| WiFi TCP | Port 4000, TCP server on device | Local network access |
-| ESP-NOW | Wi-Fi protocol, no infrastructure | ESP32-to-ESP32 bridging |
+| WiFi TCP | TCP server on device, port 5000 by default (WiFi builds) | Local network access |
 
 ---
 
@@ -36,8 +37,8 @@ The device acts as a GATT server exposing the Nordic UART Service:
 - **RX**: App writes frames to this characteristic (Write with Response mode)
 - **TX**: Device sends notifications on this characteristic (app subscribes)
 
-BLE device name format: `MeshCore-` + node identity hash.
-Default PIN: `123456` (randomised per-session on devices with a display).
+BLE device name format: `MeshCore-` + node name.
+Default PIN: `123456` on devices without a display; a random PIN is shown on screen each session on devices with a display (unless a custom PIN has been set).
 
 ---
 
@@ -52,7 +53,7 @@ Frames exchanged over USB serial use length-prefixed delimiters:
 | Device → App | `0x3E` (`>`) | 2-byte little-endian | Variable |
 | App → Device | `0x3C` (`<`) | 2-byte little-endian | Variable |
 
-`MAX_FRAME_SIZE = 172` bytes.
+`MAX_FRAME_SIZE = 176` bytes.
 
 ### BLE Framing
 
@@ -67,7 +68,7 @@ The device is the **server**; the app is the **client**.
 Key rules:
 - Communication is synchronous command/response
 - **Send one command, wait for its response before sending the next**
-- Use BLE **Write with Response** mode (not Write without Response)
+- BLE **Write with Response** is the default and safest mode; Write without Response is faster but unacknowledged
 - **Push notifications** (unsolicited messages) can arrive at any time, interleaved with pending command responses
 - All multi-byte integers are **little-endian**
 
@@ -101,8 +102,6 @@ On connecting to a device, the app should:
 | 24 | `CMD_IMPORT_PRIVATE_KEY` | Import a private key (restore) |
 | 37 | `CMD_SET_DEVICE_PIN` | Set BLE pairing PIN |
 | 51 | `CMD_FACTORY_RESET` | Wipe all keys, contacts, and configuration |
-
-Note: `CMD_DEVICE_QUERY` is spelled `CMD_DEVICE_QEURY` in the source — a typo preserved for backward compatibility.
 
 ### Messaging Commands
 
@@ -143,7 +142,10 @@ Note: `CMD_DEVICE_QUERY` is spelled `CMD_DEVICE_QEURY` in the source — a typo 
 |------|------|-------------|
 | 31 | `CMD_GET_CHANNEL` | Retrieve a channel definition |
 | 32 | `CMD_SET_CHANNEL` | Create or update a channel |
-| 54 | `CMD_SET_FLOOD_SCOPE` | Set channel flood scope |
+| 54 | `CMD_SET_FLOOD_SCOPE_KEY` | Set the region scope used for outgoing floods (current session) |
+| 62 | `CMD_SEND_CHANNEL_DATA` | Send a binary datagram to a channel (`GRP_DATA`) |
+| 63 | `CMD_SET_DEFAULT_FLOOD_SCOPE` | Set the persisted default region scope |
+| 64 | `CMD_GET_DEFAULT_FLOOD_SCOPE` | Read the default region scope |
 
 ### Radio Configuration
 
@@ -154,15 +156,23 @@ Note: `CMD_DEVICE_QUERY` is spelled `CMD_DEVICE_QEURY` in the source — a typo 
 | 21 | `CMD_SET_TUNING_PARAMS` | Set advanced timing/tuning parameters |
 | 38 | `CMD_SET_OTHER_PARAMS` | Set miscellaneous node parameters |
 | 43 | `CMD_GET_TUNING_PARAMS` | Read current tuning parameters |
-| 60 | `CMD_GET_ALLOWED_REPEAT_FREQ` | Read repeater frequency permissions |
+| 60 | `CMD_GET_ALLOWED_REPEAT_FREQ` | Read the frequencies on which client repeat may be enabled |
+| 61 | `CMD_SET_PATH_HASH_MODE` | Set path hash size (1, 2 or 3 bytes) for own packets |
+
+### Raw Packets and CLI
+
+| Code | Name | Description |
+|------|------|-------------|
+| 65 | `CMD_SEND_RAW_PACKET` | Transmit a raw MeshCore packet |
+| 66 | `CMD_RUN_CLI_COMMAND` | Run a companion CLI command (reply via `RESP_CODE_CLI_REPLY`) |
 
 ### Room Server Commands
 
 | Code | Name | Description |
 |------|------|-------------|
-| 26 | `CMD_SEND_LOGIN` | Authenticate to a room server |
-| 27 | `CMD_SEND_STATUS_REQ` | Request status from a room server |
-| 29 | `CMD_LOGOUT` | Log out from a room server session |
+| 26 | `CMD_SEND_LOGIN` | Log in to a room server, repeater, or sensor |
+| 27 | `CMD_SEND_STATUS_REQ` | Request status from a repeater/room server |
+| 29 | `CMD_LOGOUT` | Log out from a server session |
 
 ### Signing and Crypto
 
@@ -208,18 +218,35 @@ Stats type sub-codes: `0` = core, `1` = radio, `2` = packets.
 | 6 | `RESP_CODE_SENT` | Message was transmitted on-air |
 | 7 | `RESP_CODE_CONTACT_MSG_RECV` | Incoming message (legacy, v1/v2 protocol) |
 | 8 | `RESP_CODE_CHANNEL_MSG_RECV` | Incoming channel message (legacy) |
-| 16 | `RESP_CODE_CONTACT_MSG_RECV_V3` | Incoming message with SNR/RSSI metadata (v3+) |
-| 17 | `RESP_CODE_CHANNEL_MSG_RECV_V3` | Incoming channel message with SNR/RSSI (v3+) |
+| 16 | `RESP_CODE_CONTACT_MSG_RECV_V3` | Incoming message with SNR metadata (v3+) |
+| 17 | `RESP_CODE_CHANNEL_MSG_RECV_V3` | Incoming channel message with SNR (v3+) |
 | 24 | `RESP_CODE_STATS` | Statistics frame (v8+ protocol) |
+| 27 | `RESP_CODE_CHANNEL_DATA_RECV` | Incoming channel datagram |
+| 28 | `RESP_CODE_DEFAULT_FLOOD_SCOPE` | Default flood scope (reply to 64) |
+| 29 | `RESP_CODE_CLI_REPLY` | Reply to `CMD_RUN_CLI_COMMAND` |
+
+Other response codes (contacts list, device info, channel info, signatures, etc.) are listed in the upstream protocol document.
 
 ### Push Codes (Unsolicited Notifications)
 
 | Code | Name | Description |
 |------|------|-------------|
-| `0x80` | `PUSH_CODE_ADVERT` | A new node advertisement was received |
+| `0x80` | `PUSH_CODE_ADVERT` | Advert received from a known contact |
+| `0x81` | `PUSH_CODE_PATH_UPDATED` | A contact's path was updated |
+| `0x82` | `PUSH_CODE_SEND_CONFIRMED` | ACK received for a sent message |
 | `0x83` | `PUSH_CODE_MSG_WAITING` | One or more messages are waiting in queue |
-| `0x85` | `PUSH_CODE_LOGIN_SUCCESS` | Room server login was accepted |
+| `0x84` | `PUSH_CODE_RAW_DATA` | Raw data received |
+| `0x85` | `PUSH_CODE_LOGIN_SUCCESS` | Server login was accepted |
+| `0x86` | `PUSH_CODE_LOGIN_FAIL` | Server login was rejected |
+| `0x87` | `PUSH_CODE_STATUS_RESPONSE` | Status response from a server |
+| `0x88` | `PUSH_CODE_LOG_RX_DATA` | Raw received-packet log data |
+| `0x89` | `PUSH_CODE_TRACE_DATA` | Trace result |
+| `0x8A` | `PUSH_CODE_NEW_ADVERT` | Advert from a newly discovered node (includes full contact details) |
+| `0x8B` | `PUSH_CODE_TELEMETRY_RESPONSE` | Telemetry response |
+| `0x8C` | `PUSH_CODE_BINARY_RESPONSE` | Binary request response |
+| `0x8D` | `PUSH_CODE_PATH_DISCOVERY_RESPONSE` | Path discovery response |
 | `0x8E` | `PUSH_CODE_CONTROL_DATA` | Control message received (v8+) |
+| `0x8F` | `PUSH_CODE_CONTACT_DELETED` | A contact was removed (e.g. overwritten when full) |
 | `0x90` | `PUSH_CODE_CONTACTS_FULL` | Contact storage is full — warning |
 
 Push codes have the high bit set (`>= 0x80`), distinguishing them from synchronous response codes.
@@ -234,59 +261,60 @@ Stats are retrieved via `CMD_GET_STATS (56)`. Send: `[0x38][type_byte]`.
 
 ```
 [0x18][0x00]
-battery_millivolts  uint16  little-endian
-uptime_secs         uint32  little-endian
-err_flags           uint8   error bitmask
-queue_len           uint8   transmit queue depth
+battery_mv    uint16  millivolts
+uptime_secs   uint32
+errors        uint16  error flags bitmask
+queue_len     uint8   outbound queue length
 ```
 
 ### Radio Stats (type 1) — 14 bytes
 
 ```
 [0x18][0x01]
-noise_floor   int8    quarter-dB units (divide by 4)
-last_rssi     int8    last received RSSI
-last_snr      int8    last received SNR (divide by 4)
-tx_airtime_ms uint32  total TX airtime in ms
-rx_airtime_ms uint32  total RX airtime in ms
+noise_floor   int16   dBm
+last_rssi     int8    dBm
+last_snr      int8    SNR × 4 (divide by 4 for dB)
+tx_air_secs   uint32  cumulative TX airtime in seconds
+rx_air_secs   uint32  cumulative RX airtime in seconds
 ```
 
-### Packet Stats (type 2) — 26 bytes (or 30 with extended)
+### Packet Stats (type 2) — 26 bytes (or 30)
 
 ```
 [0x18][0x02]
-total_sent    uint32
-flood_sent    uint32
-direct_sent   uint32
-total_recv    uint32
-flood_recv    uint32
-direct_recv   uint32
-[extended only:]
-rx_errors     uint16
-crc_errors    uint16
+recv          uint32  total received
+sent          uint32  total sent
+flood_tx      uint32
+direct_tx     uint32
+flood_rx      uint32
+direct_rx     uint32
+[30-byte frame only:]
+recv_errors   uint32  receive/CRC errors
 ```
 
-All SNR/RSSI values in stats frames are in quarter-dB units — divide by 4.0 for dBm.
+All multi-byte values are little-endian. Only SNR is in quarter-dB units; RSSI and noise floor are plain dBm.
 
 ---
 
 ## QR Code Format
 
-Contacts and channels can be shared via QR code encoding a URI:
+Contacts and channels can be shared via QR code encoding a URI (see upstream [QR codes](https://github.com/meshcore-dev/MeshCore/blob/main/docs/qr_codes.md)):
 
 ### Contact QR
 
 ```
-meshcore://contact?pubkey=<64-char-hex-pubkey>&name=<url-encoded-name>
+meshcore://contact/add?name=<url-encoded-name>&public_key=<64-char-hex>&type=<1-4>
 ```
+
+`type`: 1 = Companion, 2 = Repeater, 3 = Room Server, 4 = Sensor.
 
 ### Channel QR
 
 ```
-meshcore://?name=<url-encoded-name>&secret=<32-char-hex-secret>
+meshcore://channel/add?name=<url-encoded-name>&secret=<32-char-hex-secret>[&region_scope=<scope>]
 ```
 
-The `secret` field is the 16-byte channel secret encoded as a 32-character hex string. Scan with the MeshCore app to add the contact or join the channel directly.
+The `secret` field is the 16-byte channel secret encoded as a 32-character hex string. `region_scope` is optional (MeshCore app v1.47.0+). Scan with the MeshCore app to add the contact or join the channel directly.
 
 ---
 
@@ -299,6 +327,9 @@ The protocol has evolved across multiple versions:
 | v1/v2 | Basic messaging, `RESP_CODE_CONTACT_MSG_RECV` (7) and channel (8) |
 | v3+ | Added SNR/RSSI to message receipts (`_V3` response codes 16/17) |
 | v8+ | Added `RESP_CODE_STATS` (24), `PUSH_CODE_CONTROL_DATA` (0x8E) |
+| v9+ | Client repeat flag in device info / radio params |
+| v10+ | Path hash mode in device info |
+| v14 | Current as of firmware v1.19.0 |
 
 Always send `CMD_DEVICE_QUERY` first to negotiate and adapt to the device's supported version.
 

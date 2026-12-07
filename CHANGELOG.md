@@ -2,13 +2,26 @@
 title: changelog
 description: Track major changes to the wiki content and structure
 published: true
-date: 2026-11-24T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: changelog, meta
 ---
 
 # Changelog
 
 Track major changes to the wiki content and structure.
+
+---
+
+## 2026-12-07
+
+**Accuracy review against MeshCore firmware v1.19.0**
+
+- Packet structure: documented the path length byte encoding (hop count + 1/2/3-byte path hashes, max 63 hops), corrected transport code fields, advert signature coverage (includes appdata), `txt_type` values, TRACE and ANON_REQ layouts.
+- Encryption and room servers: corrected the claim that logins use an ephemeral key — `ANON_REQ` carries the sender's real public key, so logins are linkable to the client identity.
+- Routing and radio: corrected defaults (50% duty cycle, `flood.max` 64, `flood.max.advert` 8, random retransmit delay with `txdelay` 0.5 / `direct.txdelay` 0.3, SNR receive delay and hardware CAD off by default), single 160-entry duplicate table, loop detection, supported radio chips, and current Australian app presets.
+- Node roles and firmware: updated contact/queue/channel limits as board-dependent, client repeat on companions, room server ACL size (32), sensor behaviour, KISS modem scope, WiFi TCP port (5000), `MAX_FRAME_SIZE` (176), and current CLI stats commands.
+- Companion protocol: added commands 61–66 and newer response/push codes, corrected stats frame layouts and QR code URI formats, removed the outdated `CMD_DEVICE_QEURY` note.
+- General pages: replaced deprecated `set af` advice with `set dutycycle`, reworded transmit power and RF exposure guidance, fixed getting-started numbering/typos and flasher link, aligned build guide battery advice with the Power page.
 
 ---
 

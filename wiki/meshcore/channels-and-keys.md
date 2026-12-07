@@ -2,7 +2,7 @@
 title: channels-and-keys
 description: MeshCore channel definition, types, key management, and naming conventions
 published: true
-date: 2026-11-24T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: meshcore, channels, keys, security
 ---
 
@@ -18,8 +18,8 @@ In MeshCore, a "channel" is a **group communication namespace** defined entirely
 
 ```
 GroupChannel {
-    hash[1 byte]    ← first byte of the channel secret's hash (packet identifier)
-    secret[16 bytes] ← shared key material
+    hash[1 byte]    ← first byte of SHA-256 of the channel secret (packet identifier)
+    secret[16 bytes] ← shared key material (stored in a 32-byte field)
 }
 ```
 
@@ -50,7 +50,7 @@ Risk: since the secret is public, end-to-end confidentiality is low — treat pu
 Secret is **derived by hashing the channel name**:
 
 ```
-secret = hash("#channelname")
+secret = first 16 bytes of SHA-256("#channelname")
 ```
 
 Anyone who knows the channel name can join. Suitable for loosely coordinated groups where the name itself is the membership criteria. Not suitable where confidentiality is important.
@@ -66,8 +66,10 @@ Use cases:
 
 Sharing format (QR code URI):
 ```
-meshcore://?name=<url-encoded-name>&secret=<32-char-hex-string>
+meshcore://channel/add?name=<url-encoded-name>&secret=<32-char-hex-string>
 ```
+
+An optional `&region_scope=<scope>` parameter (MeshCore app v1.47.0+) tells the app which region scope to use for the channel.
 
 ---
 
@@ -154,7 +156,7 @@ The `ChannelDetails` struct on each device stores:
 ```
 GroupChannel {
     hash[1]    ← 1-byte channel identifier
-    secret[16] ← 16-byte shared secret
+    secret[32] ← 16-byte shared secret (32-byte field)
 }
 name[32]       ← human-readable channel name
 ```

@@ -2,7 +2,7 @@
 title: overview
 description: Antenna types, radiation patterns, placement considerations, and minimum distances for MeshCore deployments
 published: true
-date: 2026-02-19T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: radio, antenna, rf, placement
 ---
 
@@ -142,7 +142,7 @@ When multiple antennas share a mast or enclosure:
 
 ### Between nodes on a network
 
-Very close nodes can overload each other's receivers. At +20 dBm (100 mW) LoRa transmit power:
+Very close nodes can overload each other's receivers. At typical +20 to +22 dBm LoRa transmit power:
 
 - Two nodes within 1–2 m of each other will likely saturate each other's receivers, causing them to miss packets from the other.
 - **Recommended minimum node separation: 10 m** for nodes intended to communicate with each other directly.
@@ -150,7 +150,7 @@ Very close nodes can overload each other's receivers. At +20 dBm (100 mW) LoRa t
 
 ### RF safety
 
-At the power levels used in LoRa (maximum 100 mW / +20 dBm), the RF exposure is far below regulatory safety limits at any normal installation distance. No special RF safety exclusion zone is required. As a matter of good practice, avoid placing an antenna transmitting at full power directly adjacent to where people spend extended time — but this is not a compliance concern at these power levels.
+At the power levels typical of LoRa nodes (around 100–160 mW, +20 to +22 dBm, with low duty cycle), RF exposure is far below regulatory safety limits at any normal installation distance. Some boards include amplifiers reaching 0.5–1 W, and high-gain antennas concentrate that power; keep those antennas out of reach and away from where people spend extended time. As a matter of good practice, avoid placing any transmitting antenna directly adjacent to where people spend extended time.
 
 ---
 

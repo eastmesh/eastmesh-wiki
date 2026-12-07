@@ -2,7 +2,7 @@
 title: rules-and-safety
 description: Community conduct, RF compliance, safe deployment practices, and privacy expectations for MeshCore operators
 published: true
-date: 2026-11-24T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: community, safety, compliance, privacy, conduct
 ---
 
@@ -17,8 +17,8 @@ Guidelines for RF compliance, safe physical deployments, community conduct, and 
 LoRa radios are unlicensed devices operating in designated ISM bands. Staying within legal limits helps keep local mesh activity sustainable and protects participants from regulatory attention.
 
 - **Operate only within legal regional frequency limits** — for Australia/NZ this is the 915–928 MHz ISM band; for EU, the 868 MHz sub-bands with their respective duty cycle limits
-- **Respect transmit power limits** — maximum 100 mW (20 dBm) EIRP is typical; check the relevant regulatory framework (ACMA for Australia, ETSI for EU) for your specific case
-- **Respect duty cycle constraints** — in EU sub-bands, some channels have strict duty cycle limits (e.g., 1% or 10%); configure `af` (airtime factor) accordingly
+- **Respect transmit power limits** — limits are EIRP (transmit power plus antenna gain minus cable loss), so a high-gain antenna reduces the transmit power you can use. In Australia, the ACMA LIPD class licence sets the limits for 915–928 MHz (digital modulation transmitters are allowed up to 1 W EIRP, subject to a power-density limit; other transmitters much less). In the EU, ETSI 868 MHz sub-band limits are typically 25–500 mW ERP. Check the current licence wording for your own setup rather than relying on a summary
+- **Respect duty cycle constraints** — in EU sub-bands, some channels have strict duty cycle limits (e.g., 1% or 10%); configure `set dutycycle <percent>` accordingly (firmware v1.15+; older firmware used the now-deprecated `set af`). The firmware default is 50%
 - **Use equipment appropriate to your licence class** — in Australia, LoRa in the 915 MHz ISM band does not require an amateur licence; however, if operating under an amateur licence on other bands, comply with applicable amateur radio regulations
 - **Do not modify hardware to exceed rated power limits**
 
@@ -71,7 +71,7 @@ MeshCore involves radio transmissions that are observable by anyone with appropr
 
 - **Do not publish precise residential GPS coordinates** of any node without the explicit consent of the owner or occupant
 - On the public network map, use approximate coordinates for residential nodes (e.g., suburb level rather than street-level precision)
-- Disable GPS advertising (`advert_loc_policy = none`) on companion nodes used in sensitive contexts
+- Turn off location sharing in adverts (in the companion app's settings, or `advert_loc_policy = none`) on companion nodes used in sensitive contexts
 
 ### Personal information
 

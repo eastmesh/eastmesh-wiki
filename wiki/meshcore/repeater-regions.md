@@ -2,7 +2,7 @@
 title: repeater regions and unscoped messages
 description: Configure MeshCore repeater regions and control unscoped flood messages
 published: true
-date: 2026-11-24T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: meshcore, repeaters, regions, routing, operations
 ---
 
@@ -10,13 +10,13 @@ tags: meshcore, repeaters, regions, routing, operations
 
 MeshCore regions let repeaters limit which **region-scoped flood messages** they forward. A region is a named scope encoded into the packet's transport code; it is not a radio frequency, channel, or geographic boundary enforced by GPS.
 
-This page applies to repeater firmware with region management support, available from **v1.10+**. Check the firmware's CLI help or release notes if a command is unavailable.
+This page applies to repeater firmware with region management support, available from **v1.10+**; it was last checked against **v1.19.0**. Check the firmware's CLI help or the [upstream CLI reference](https://github.com/meshcore-dev/MeshCore/blob/main/docs/cli_commands.md#region-management-v110) if a command is unavailable.
 
 ---
 
 ## Region concepts
 
-A repeater can store a tree of named regions. The special `*` entry represents traffic with no region transport code; it is not a wildcard that matches every named region. One example for a local mesh is:
+A repeater can store a tree of named regions. The special `*` entry (called the "wildcard" region in the upstream docs) represents traffic with **no** region transport code; despite the name, it does not match every named region. One example for a local mesh is:
 
 ```text
 *
@@ -82,7 +82,7 @@ region allowf au-vic
 region save
 ```
 
-Use one method or the other rather than blindly repeating both. `region put` accepts an optional parent; when a region is created directly with it, explicitly use `region allowf` if it is intended to forward floods.
+Use one method or the other rather than blindly repeating both. `region put` accepts an optional parent (default `*`). Regions created with `region put` are also flood-allowed by default; the `region allowf` lines above are harmless and make the intent explicit (and re-allow a region that was previously denied).
 
 ### Optional local defaults
 
@@ -98,7 +98,7 @@ Use `region home` and `region default` only when that matches the deployment's o
 
 ### Verify the entries
 
-On firmware that supports it, use:
+On firmware v1.12+, use (`region list` is serial-only):
 
 ```text
 region get au

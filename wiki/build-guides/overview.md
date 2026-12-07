@@ -2,7 +2,7 @@
 title: overview
 description: Field-tested build guides and design principles for MeshCore nodes and repeaters
 published: true
-date: 2026-02-19T00:00:00.000Z
+date: 2026-12-07T00:00:00.000Z
 tags: build, hardware, repeater, deployment
 ---
 
@@ -74,7 +74,7 @@ Tips:
 Key choices:
 - Device: D5 KeepTeen, prefer nrf52 for solar installs
 - Antenna: 5–6 dBi fiberglass vertical at the highest practical point; avoid 9 dBi unless terrain is flat
-- Power: solar + LiFePO4 for off-grid sites; mains or PoE where available
+- Power: solar + Li-ion for most off-grid sites (LiFePO4 only with a charger that supports it — see [Power & Solar](../power/overview)); mains or PoE where available
 - Enclosure: IP66-rated box with UV-stable polycarbonate or ABS
 
 Tips:
